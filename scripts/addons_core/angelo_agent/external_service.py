@@ -82,6 +82,9 @@ class RequestService:
             return self._main_thread(Work("session_new", client, {}), client)
         if command == "agent":
             return self._agent(args, client)
+        if command == "direct":
+            from . import direct_service
+            return direct_service.handle(self, args, client)
         if command == "call":   # No client runs a tool (2.0.1); the refusal is audited, as calls were.
             if self.audit is not None:
                 tool = args.get("tool") if isinstance(args.get("tool"), str) and len(args["tool"]) <= 96 else None

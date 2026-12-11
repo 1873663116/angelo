@@ -205,12 +205,16 @@ def register():
     layout_hold.register()   # A lock whose timer a load discarded is released.
     sys.modules["_console_angelo"] = console
     sys.modules["_console_angelo_genai"] = studio
+    if os.environ.get("ANGELO_DIRECT_ONLY") == "1":
+        from . import direct_boot
+        direct_boot.configure_before_ui(os.environ)
     ui.register()
     from . import script_confinement_blender   # Before any agent script: they run confined (script_confinement.rst).
     script_confinement_blender.install_app(bpy)
     script_confinement_blender.register_fixed_folders()   # Before any script region: C refuses it after.
     from . import fbx_textures  # noqa: F401  Before any script: the FBX importer's folder reader (import_fbx).
-    ui.start_native_checks()   # After install_app: a check's private runtime profile is judged by C's folders.
+    if os.environ.get("ANGELO_DIRECT_ONLY") != "1":
+        ui.start_native_checks()   # After install_app: a check's private runtime profile is judged by C's folders.
     from . import wrapped_ops
     wrapped_ops.registry()   # Typed operations' declarations, frozen before any agent script can edit them.
     from . import document_identity

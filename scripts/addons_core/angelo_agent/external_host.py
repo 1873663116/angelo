@@ -19,7 +19,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from . import app_policy, change_clock, managed_policy, product_env
+from . import app_policy, change_clock, direct_host, managed_policy, product_env
 from .external_agent import AgentChannels, AgentUi
 from .external_visibility import VisibilityUi
 from .external_app_names import conversation_title, display_name, first_row
@@ -141,7 +141,7 @@ class ExternalHost(AgentChannels):
             return False, reason
         if not (policy := managed_policy.current()).allow_local_cli_access:   # AllowLocalCLIAccess: socket closed.
             return False, managed_policy.off_reason(policy, "allow_local_cli_access", managed_policy.CLI_OFF)
-        if not self.env.access_requested():
+        if not self.env.access_requested() and self.environ.get("ANGELO_DIRECT_ONLY") != "1":
             return False, "Off"
         return True, ""
 
@@ -162,7 +162,7 @@ class ExternalHost(AgentChannels):
             return
         self.publish()
         self.drain()
-        self.pump_agents()
+        self.pump_agents(); direct_host.pump(self)
 
     def apps(self):
         """Connected MCP apps, name -> record (main thread)."""
@@ -259,7 +259,7 @@ class ExternalHost(AgentChannels):
             from . import external_access
             for label in sorted(set(self._apps) | set(self._owned)):
                 external_access.revoke(self, label, "Access for external apps was turned off")
-            self.close_agents("Access for external apps was turned off")
+            self.close_agents("Access for external apps was turned off"); direct_host.close(self)
         finally:
             self.closing = False
             if server is not None:
@@ -279,7 +279,7 @@ class ExternalHost(AgentChannels):
     def drain(self):
         deadline = time.monotonic() + DRAIN_SECONDS
         handlers = {"status": self.handle_status, "session_new": self.handle_session_new,
-                    "agent": self.handle_agent}
+                    "agent": self.handle_agent, "direct": lambda work: direct_host.handle(self, work)}
         for index in range(DRAIN_ITEMS):
             # The first item runs even past the deadline, so a tick that starts late still serves a waiting request.
             if self.service is None or index and time.monotonic() >= deadline:
